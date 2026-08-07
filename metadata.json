@@ -1,0 +1,6 @@
+{
+  "name": "CEFR 30-Day Master Challenge",
+  "description": "Hardcore 30-day CEFR study platform with strict daily streak enforcement, GROQ AI feedback, gamified rewards, and comprehensive skill tracking.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
