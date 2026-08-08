@@ -49,6 +49,9 @@ interface AppContextType {
   
   startChallenge: () => void;
   completeMission: (dayNum: number, missionType: MissionType, proof: MissionProof) => void;
+  finishDayMissions: (dayNum: number, summaryData?: any) => { success: boolean; alreadyRewarded: boolean };
+  checkIsDayUnlocked: (dayNum: number) => boolean;
+  getUnlockTimeRemaining: (dayNum: number) => { isUnlocked: boolean; textUz: string; textEn: string; secondsRemaining: number };
   completeBonusMission: (type: 'grammar' | 'speaking', proofText?: string, proofImage?: string) => void;
   simulateMissedDay: () => void;
   restartChallenge: () => void;
@@ -663,6 +666,120 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
   };
 
+  const finishDayMissions = (dayNum: number, summaryData?: any) => {
+    const targetDay = dayProgresses[dayNum];
+    if (!targetDay) return { success: false, alreadyRewarded: false };
+
+    // Idempotency guard: Prevent double-rewarding on refresh or repeated clicks
+    if (targetDay.dailyCompletionRewarded) {
+      return { success: true, alreadyRewarded: true };
+    }
+
+    const nowIso = new Date().toISOString();
+    const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+    // Mark today's progress as completed, locked, and rewarded
+    setDayProgresses(prev => {
+      const cur = prev[dayNum];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        [dayNum]: {
+          ...cur,
+          isCompleted: true,
+          isFinishedAndLocked: true,
+          dailyCompletionRewarded: true,
+          completedAtIso: nowIso,
+          completedDate: todayStr,
+          analysisSummary: summaryData
+        }
+      };
+    });
+
+    // Perfect Day Bonus Rewards: +300 XP, +50 Coins
+    const bonusXp = 300;
+    const bonusCoins = 50;
+
+    setUserProfile(prev => ({
+      ...prev,
+      totalXp: prev.totalXp + bonusXp,
+      coins: prev.coins + bonusCoins,
+      currentStreak: prev.currentStreak + 1,
+      bestStreak: Math.max(prev.bestStreak, prev.currentStreak + 1),
+      lastActiveDate: new Date().toISOString().split('T')[0]
+    }));
+
+    soundService.playFanfare();
+    triggerConfetti();
+
+    // Add parent audit log
+    addParentLog(
+      `🎉 Day ${dayNum} Rejasi Yakunlandi & Qulflandi!`,
+      `🎉 Day ${dayNum} Daily Missions Finished & Locked!`,
+      `Kunlik barcha vazifalar muvaffaqiyatli topshirildi va qulflandi. Mukofot: +${bonusXp} XP, +${bonusCoins} Coins.`
+    );
+
+    return { success: true, alreadyRewarded: false };
+  };
+
+  const checkIsDayUnlocked = (dayNum: number): boolean => {
+    if (dayNum <= 1) return true;
+    const prevDay = dayProgresses[dayNum - 1];
+    if (!prevDay || !prevDay.isCompleted) return false;
+
+    if (!prevDay.completedAtIso) return true;
+
+    const completedDate = new Date(prevDay.completedAtIso);
+    const unlockTarget = new Date(completedDate);
+    unlockTarget.setDate(unlockTarget.getDate() + 1);
+    unlockTarget.setHours(1, 0, 0, 0); // 01:00 AM unlock requirement
+
+    const now = currentTime.getTime();
+    return now >= unlockTarget.getTime();
+  };
+
+  const getUnlockTimeRemaining = (dayNum: number) => {
+    if (dayNum <= 1) return { isUnlocked: true, textUz: "Ochiq", textEn: "Unlocked", secondsRemaining: 0 };
+    const prevDay = dayProgresses[dayNum - 1];
+    if (!prevDay || !prevDay.isCompleted) {
+      return { 
+        isUnlocked: false, 
+        textUz: `Day ${dayNum - 1} hali yakunlanmagan`, 
+        textEn: `Day ${dayNum - 1} not completed yet`, 
+        secondsRemaining: -1 
+      };
+    }
+
+    if (!prevDay.completedAtIso) {
+      return { isUnlocked: true, textUz: "Ochiq", textEn: "Unlocked", secondsRemaining: 0 };
+    }
+
+    const completedDate = new Date(prevDay.completedAtIso);
+    const unlockTarget = new Date(completedDate);
+    unlockTarget.setDate(unlockTarget.getDate() + 1);
+    unlockTarget.setHours(1, 0, 0, 0); // 01:00 AM unlock target
+
+    const now = currentTime.getTime();
+    const diffMs = unlockTarget.getTime() - now;
+
+    if (diffMs <= 0) {
+      return { isUnlocked: true, textUz: "Ochiq", textEn: "Unlocked", secondsRemaining: 0 };
+    }
+
+    const totalSeconds = Math.ceil(diffMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+
+    const timeStr = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return {
+      isUnlocked: false,
+      textUz: `Ertaga soat 01:00 da ochiladi (${timeStr} qoldi)`,
+      textEn: `Unlocks tomorrow at 01:00 AM (${timeStr} remaining)`,
+      secondsRemaining: totalSeconds
+    };
+  };
+
   const completeBonusMission = (type: 'grammar' | 'speaking', proofText?: string, proofImage?: string) => {
     soundService.playSuccess();
     const xpBonus = type === 'grammar' ? 120 : 150;
@@ -931,6 +1048,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         [sectionKey]: currentSection
       };
     });
+
+    // Automatically log HARD rated parts to Mistake Journal
+    if (rating === 'hard') {
+      const formattedSkill = section.charAt(0).toUpperCase() + section.slice(1);
+      const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      addMistakeEntry({
+        skill: formattedSkill,
+        part: partId.toUpperCase(),
+        topic: `${formattedSkill} ${partId.toUpperCase()} High Difficulty Area`,
+        reason: `Marked as HARD during daily practice (Score: ${scorePct ?? 'N/A'}%)`,
+        errorCategory: 'High Difficulty Part',
+        difficulty: 'Hard',
+        date: todayStr,
+        day: userProfile.currentDayNumber
+      });
+    }
   };
 
   const recordFocusMusicTime = (track: FocusMusicType, minutes: number, section?: string) => {
@@ -999,6 +1132,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateRewardPrice,
         startChallenge,
         completeMission,
+        finishDayMissions,
+        checkIsDayUnlocked,
+        getUnlockTimeRemaining,
         completeBonusMission,
         simulateMissedDay,
         restartChallenge,

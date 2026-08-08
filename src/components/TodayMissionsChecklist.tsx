@@ -3,18 +3,33 @@ import { useApp } from '../context/AppContext';
 import { 
   CheckCircle2, Circle, Lock, Unlock, Sparkles, BookOpen, 
   Languages, FileText, Headphones, Mic, Brain, Dumbbell, 
-  Milk, Moon, Gift, ArrowRight, Trophy, BarChart3, AlertCircle
+  Milk, Moon, Gift, ArrowRight, Trophy, BarChart3, AlertCircle, Eye
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { IntelligentMissionModal } from './IntelligentMissionModal';
+import { TodayAnalysisModal } from './TodayAnalysisModal';
 
 export const TodayMissionsChecklist: React.FC = () => {
-  const { userProfile, dayProgresses, completeMission, language, triggerConfetti, setUserProfile } = useApp();
+  const { 
+    userProfile, 
+    dayProgresses, 
+    completeMission, 
+    finishDayMissions,
+    getUnlockTimeRemaining,
+    language, 
+    triggerConfetti 
+  } = useApp();
+
   const dayNum = userProfile.currentDayNumber;
   const currentProgress = dayProgresses[dayNum];
+  const isDayFinished = currentProgress?.isFinishedAndLocked || currentProgress?.isCompleted || false;
 
   const [activeModalKey, setActiveModalKey] = useState<string | null>(null);
   const [showNextDayModal, setShowNextDayModal] = useState<boolean>(false);
+  const [showAnalysisModal, setShowAnalysisModal] = useState<boolean>(false);
+
+  // Next day unlock countdown state
+  const unlockInfo = getUnlockTimeRemaining(dayNum + 1);
 
   // 12 items checklist
   const [checklist, setChecklist] = useState<{ [key: string]: boolean }>({
@@ -41,22 +56,23 @@ export const TodayMissionsChecklist: React.FC = () => {
     mock: 0
   });
 
-  // Sync state with existing completedMissions from context
+  // Sync state with existing completedMissions from context or locked day status
   useEffect(() => {
-    if (currentProgress?.completedMissions) {
-      const comp = currentProgress.completedMissions as any;
+    if (currentProgress?.completedMissions || isDayFinished) {
+      const comp = (currentProgress?.completedMissions as any) || {};
       setChecklist(prev => ({
         ...prev,
-        vocabulary: !!comp.vocabulary,
-        translation: !!comp.translation,
-        grammar: !!comp.grammar,
-        reading: !!comp.reading,
-        listening: !!comp.listening,
-        writing: !!comp.writing,
-        speaking: !!comp.speaking,
+        vocabulary: isDayFinished ? true : !!comp.vocabulary,
+        translation: isDayFinished ? true : !!comp.translation,
+        grammar: isDayFinished ? true : !!comp.grammar,
+        reading: isDayFinished ? true : !!comp.reading,
+        listening: isDayFinished ? true : !!comp.listening,
+        writing: isDayFinished ? true : !!comp.writing,
+        speaking: isDayFinished ? true : !!comp.speaking,
+        mockExam: isDayFinished ? true : !!prev.mockExam
       }));
     }
-  }, [currentProgress]);
+  }, [currentProgress, isDayFinished]);
 
   // Update progress percentages when checklist changes
   useEffect(() => {
@@ -124,17 +140,19 @@ export const TodayMissionsChecklist: React.FC = () => {
     { key: 'bonusMission', labelUz: "C1 Bonus Challenge", labelEn: "C1 Bonus Challenge", icon: <Gift className="w-4 h-4 text-yellow-400" /> },
   ];
 
-  const handleVerifyMission = (key: string, data?: any) => {
+  const handleVerifyMission = (key: string) => {
+    if (isDayFinished) return; // Prevent edits if day is finished
     setChecklist(prev => ({ ...prev, [key]: true }));
   };
 
-  const completedCount = Object.values(checklist).filter(Boolean).length;
-  const totalCount = coreMissions.length + secondaryMissions.length;
   const isAllCoreCompleted = checklist.reading && checklist.listening && checklist.writing && checklist.speaking && checklist.mockExam;
 
-  const [isDayFinishedToday, setIsDayFinishedToday] = useState<boolean>(currentProgress?.isCompleted || false);
-
   const handleFinishTodayMissions = () => {
+    if (isDayFinished) {
+      setShowAnalysisModal(true);
+      return;
+    }
+
     if (!isAllCoreCompleted) {
       alert(language === 'uz'
         ? "Kunni yakunlash uchun kamida barcha 5 ta asosiy CEFR missiyalarini (Reading, Listening, Writing, Speaking, Mock Exam) bajarishingiz shart!"
@@ -142,24 +160,12 @@ export const TodayMissionsChecklist: React.FC = () => {
       return;
     }
 
-    // Process all completed missions in context
-    ['reading', 'listening', 'writing', 'speaking', 'vocabulary', 'grammar', 'translation'].forEach(key => {
-      if (checklist[key]) {
-        completeMission(dayNum, key as any, {
-          missionType: key as any,
-          completedAt: new Date().toISOString(),
-          scorePct: 100,
-          difficultyRating: 'medium'
-        });
-      }
-    });
-
-    setIsDayFinishedToday(true);
-    triggerConfetti();
-
-    alert(language === 'uz'
-      ? "🎉 TABRIKLAYMIZ! Day 1 (CEFR Diagnostic) rejasi muvaffaqiyatli yakunlandi! +XP va Coin-lar hisobingizga qo'shildi. Day 2 rejasi ertaga ertalab soat 00:00 da ochiladi."
-      : "🎉 CONGRATULATIONS! Day 1 CEFR Plan completed! XP & Coins credited. Day 2 will unlock tomorrow at 00:00 AM.");
+    // Call context finishDayMissions for idempotency & locking
+    const result = finishDayMissions(dayNum);
+    
+    if (result.success) {
+      setShowAnalysisModal(true);
+    }
   };
 
   return (
@@ -330,29 +336,43 @@ export const TodayMissionsChecklist: React.FC = () => {
           </div>
         </div>
 
-        {/* FINISH TODAY'S MISSIONS BUTTON */}
+        {/* FINISH TODAY'S MISSIONS OR VIEW ANALYSIS BUTTON */}
         <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
             <p className="text-xs font-bold text-white">
-              ❗ Checkbox = Reward emas
+              {isDayFinished ? "✅ Bugungi Kun Yopilgan & Qulf doimiy saqlanadi" : "❗ Checkbox = Reward emas"}
             </p>
             <p className="text-[11px] text-slate-400">
-              XP, Coin va Kunlik streak faqat "Finish Today's Missions" tugmasini bosgandan so'ng hisoblanadi.
+              {isDayFinished 
+                ? "Barcha topshiriqlar bazaga saqlandi. Bugungi kunlik progress va AI diagnostika ma'lumotlarini istalgan payt ko'rishingiz mumkin."
+                : "XP, Coin va Kunlik streak faqat 'Finish Today's Missions' tugmasini bosgandan so'ng hisoblanadi."}
             </p>
           </div>
 
-          <button
-            disabled={!isAllCoreCompleted}
-            onClick={handleFinishTodayMissions}
-            className={`px-7 py-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 shadow-2xl transition-all ${
-              isAllCoreCompleted
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/25 animate-bounce cursor-pointer'
-                : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-            }`}
-          >
-            <Trophy className="w-4 h-4" />
-            <span>Finish Today's Missions (Kunni Yakunlash)</span>
-          </button>
+          {isDayFinished ? (
+            <button
+              type="button"
+              onClick={() => setShowAnalysisModal(true)}
+              className="px-7 py-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 text-white shadow-xl shadow-indigo-500/20 cursor-pointer transition-all"
+            >
+              <Eye className="w-4 h-4" />
+              <span>🎉 View Today's Analysis (Bugungi Tahlilni Ko'rish)</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!isAllCoreCompleted}
+              onClick={handleFinishTodayMissions}
+              className={`px-7 py-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 shadow-2xl transition-all ${
+                isAllCoreCompleted
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/25 animate-bounce cursor-pointer'
+                  : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+              }`}
+            >
+              <Trophy className="w-4 h-4" />
+              <span>Finish Today's Missions (Kunni Yakunlash)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -365,14 +385,21 @@ export const TodayMissionsChecklist: React.FC = () => {
         onVerifyAndComplete={handleVerifyMission}
       />
 
+      {/* Today's Completion Analysis Modal */}
+      <TodayAnalysisModal
+        isOpen={showAnalysisModal}
+        dayNum={dayNum}
+        onClose={() => setShowAnalysisModal(false)}
+      />
+
       {/* Tomorrow Preview Section & Locked Day 2 Modal */}
       <div className={`bg-slate-900 border rounded-3xl p-6 shadow-xl transition-all relative overflow-hidden ${
-        isDayFinishedToday ? 'border-emerald-500/40' : 'border-slate-800 opacity-90'
+        isDayFinished ? 'border-emerald-500/40' : 'border-slate-800 opacity-90'
       }`}>
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-xl border ${isDayFinishedToday ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400' : 'bg-slate-800 border-slate-700 text-slate-500'}`}>
-              {isDayFinishedToday ? <Unlock className="w-5 h-5 text-emerald-400" /> : <Lock className="w-5 h-5 text-slate-400" />}
+            <div className={`p-2.5 rounded-xl border ${isDayFinished ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400' : 'bg-slate-800 border-slate-700 text-slate-500'}`}>
+              {isDayFinished ? <Unlock className="w-5 h-5 text-emerald-400" /> : <Lock className="w-5 h-5 text-slate-400" />}
             </div>
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
@@ -387,16 +414,16 @@ export const TodayMissionsChecklist: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowNextDayModal(true)}
-            className="px-3.5 py-1.5 rounded-full text-xs font-extrabold border bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20 transition-all flex items-center gap-1"
+            className="px-3.5 py-1.5 rounded-full text-xs font-extrabold border bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20 transition-all flex items-center gap-1 cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5 text-amber-400" />
-            <span>🔒 Locked until tomorrow (00:00 AM)</span>
+            <span>🔒 {unlockInfo.isUnlocked ? "Unlocked" : (language === 'uz' ? unlockInfo.textUz : unlockInfo.textEn)}</span>
           </button>
         </div>
 
         <div className="mt-4 space-y-3">
           <p className="text-xs text-slate-300 font-bold">
-            Day {dayNum + 1} Rejalashtirilgan CEFR Vazifalari (Ertaga ochiladi):
+            Day {dayNum + 1} Rejalashtirilgan CEFR Vazifalari (Ertaga 01:00 da ochiladi):
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             {["Reading Part 2 & 3", "Listening Part 4 & 5", "Writing Essay Part 2", "Speaking Part 2 Cue Card", "20 C1 Vocabulary"].map((task, idx) => (
@@ -422,12 +449,14 @@ export const TodayMissionsChecklist: React.FC = () => {
             </div>
             <h3 className="text-lg font-black text-white">Day {dayNum + 1} Rejasi Qulflangan</h3>
             <p className="text-xs text-slate-300 leading-relaxed font-medium">
-              Day {dayNum + 1} rejasi ertaga ertalab soat 00:00 da ochiladi. Bugun belgilangan barcha vazifalarni a'lo darajada yakunladingiz! Bitta kalendar kunida faqat 1 ta kunlik marafon rejasini bajarish tartibi belgilangan.
+              {unlockInfo.isUnlocked
+                ? `Day ${dayNum + 1} ochildi! O'tishingiz mumkin.`
+                : `${language === 'uz' ? unlockInfo.textUz : unlockInfo.textEn}. Bitta kalendar kunida faqat 1 ta kunlik marafon rejasini bajarish tartibi belgilangan.`}
             </p>
             <button
               type="button"
               onClick={() => setShowNextDayModal(false)}
-              className="w-full py-3 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-xs transition-all"
+              className="w-full py-3 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-xs transition-all cursor-pointer"
             >
               Tushundim (Yopish)
             </button>

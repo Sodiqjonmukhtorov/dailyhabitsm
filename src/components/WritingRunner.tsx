@@ -92,7 +92,7 @@ export const WritingRunner: React.FC<WritingRunnerProps> = ({
             </div>
             <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-300 space-y-1">
               <span className="font-extrabold uppercase block text-purple-400">Target C1 Vocabulary:</span>
-              <p className="text-slate-300">{prompt.targetVocabulary.join(', ')}</p>
+              <p className="text-slate-300">{(prompt.targetVocabulary || []).join(', ')}</p>
             </div>
           </div>
 

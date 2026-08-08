@@ -13,7 +13,7 @@ import { MistakeEntry } from '../types';
 export const MistakeJournalView: React.FC = () => {
   const { 
     userProfile, mistakeJournal, addMistakeEntry, addPracticeAttempt, 
-    resolveMistakeEntry, language 
+    resolveMistakeEntry, language, skillPartBreakdown 
   } = useApp();
 
   // Form State for Wrong Answer Journal
@@ -696,6 +696,53 @@ export const MistakeJournalView: React.FC = () => {
       {activeTab === 'analytics' && (
         <div className="space-y-8">
           
+          {/* MOST DIFFICULT PARTS BREAKDOWN (REAL STATE & DATA) */}
+          <div className="bg-slate-900 border border-slate-800 p-6 md:p-8 rounded-3xl space-y-6">
+            <h3 className="text-lg font-black text-white flex items-center gap-2 border-b border-slate-800 pb-4">
+              <AlertTriangle className="w-5 h-5 text-rose-400" />
+              <span>⚠️ Eng Qiyin Partlar Analitikasi (Most Difficult Parts Breakdown)</span>
+            </h3>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { name: 'Reading', parts: skillPartBreakdown.readingParts || {} },
+                { name: 'Listening', parts: skillPartBreakdown.listeningParts || {} },
+                { name: 'Writing', parts: skillPartBreakdown.writingParts || {} },
+                { name: 'Speaking', parts: skillPartBreakdown.speakingParts || {} }
+              ].map(sec => (
+                <div key={sec.name} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                    <span className="font-extrabold text-sm text-indigo-300">{sec.name} Section Parts</span>
+                    <span className="text-xs text-slate-400 font-bold">Difficulty Log</span>
+                  </div>
+
+                  {Object.keys(sec.parts).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-2">Hali ma'lumot yo'q. Kunlik missiyalarda baholang.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {Object.entries(sec.parts).map(([pId, stats]: [string, any]) => (
+                        <div key={pId} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+                          <span className="font-black text-white uppercase">{pId}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 font-bold">
+                              Easy: {stats.easyCount}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 font-bold">
+                              Med: {stats.mediumCount}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-md font-extrabold ${stats.hardCount > 0 ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-slate-800 text-slate-400'}`}>
+                              Hard: {stats.hardCount}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Top Categories Grid */}
           <div className="bg-slate-900 border border-slate-800 p-6 md:p-8 rounded-3xl space-y-6">
             <h3 className="text-lg font-black text-white flex items-center gap-2 border-b border-slate-800 pb-4">

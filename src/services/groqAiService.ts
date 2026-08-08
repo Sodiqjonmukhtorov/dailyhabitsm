@@ -98,7 +98,7 @@ export class GroqAiService {
   /**
    * Helper to execute completions via Server Proxy (/api/groq) or direct Groq API
    */
-  private static async completions(messages: Array<{ role: string; content: string }>, customKey?: string, jsonMode = true): Promise<any> {
+  public static async completions(messages: Array<{ role: string; content: string }>, customKey?: string, jsonMode = true): Promise<any> {
     // 1. Try server endpoint first
     try {
       const serverRes = await fetch('/api/groq', {

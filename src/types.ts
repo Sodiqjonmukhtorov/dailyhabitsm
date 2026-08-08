@@ -140,6 +140,8 @@ export interface DayProgress {
   dayNum?: number;
   isUnlocked: boolean;
   isCompleted: boolean;
+  isFinishedAndLocked?: boolean;
+  dailyCompletionRewarded?: boolean;
   completedMissions: Record<MissionType, boolean>;
   missions?: Array<{ type: MissionType; isCompleted: boolean }>;
   missionProofs: Partial<Record<MissionType, MissionProof>>;
@@ -147,6 +149,9 @@ export interface DayProgress {
   xpEarned: number;
   coinsEarned: number;
   completedDate?: string;
+  completedAtIso?: string;
+  analysisSummary?: any;
+  partRatings?: Record<string, DifficultyRating>;
 }
 
 export interface RewardItem {

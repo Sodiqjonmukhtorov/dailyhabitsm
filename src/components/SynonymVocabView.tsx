@@ -380,13 +380,13 @@ export const SynonymVocabView: React.FC = () => {
 
               <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
                 <p className="font-bold text-slate-400 uppercase text-[10px]">Sinonimlar:</p>
-                <p className="text-sm font-bold text-purple-300 mt-0.5">{selectedWordModal.synonyms.join(', ')}</p>
+                <p className="text-sm font-bold text-purple-300 mt-0.5">{(selectedWordModal.synonyms || []).join(', ')}</p>
               </div>
 
-              {selectedWordModal.antonyms.length > 0 && (
+              {(selectedWordModal.antonyms || []).length > 0 && (
                 <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
                   <p className="font-bold text-slate-400 uppercase text-[10px]">Antonimlar:</p>
-                  <p className="text-sm font-bold text-rose-300 mt-0.5">{selectedWordModal.antonyms.join(', ')}</p>
+                  <p className="text-sm font-bold text-rose-300 mt-0.5">{(selectedWordModal.antonyms || []).join(', ')}</p>
                 </div>
               )}
 

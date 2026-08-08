@@ -214,7 +214,7 @@ export const VocabularyRunner: React.FC<VocabularyRunnerProps> = ({
                   <span className="text-xs font-bold text-slate-400"># {idx + 1}</span>
                   <span className="text-xs text-indigo-400 font-semibold">{w.meaningUz} ({w.meaningEn})</span>
                 </div>
-                <p className="text-xs text-slate-400 italic">Synonyms: {w.synonyms.join(', ')}</p>
+                <p className="text-xs text-slate-400 italic">Synonyms: {(w.synonyms || []).join(', ')}</p>
                 <input
                   type="text"
                   required
